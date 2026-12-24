@@ -1,6 +1,7 @@
 const express = require('express');
 const app = express();
 const bodyParser = require('body-parser');
+const bcrypt = require('bcryptjs');
 const db = require('./common/dbcon');
 const jwt = require('./common/jwtToken');
 
@@ -8,18 +9,23 @@ app.use(bodyParser.json());
 app.use(bodyParser.urlencoded({ extended: true }));
 
 app.post('/api/login', (req,res) => {
-    db.query("select * from admin where username=? and password=?", [req.body.username,req.body.password],(err,rows,fields) =>{
+    db.query("select * from admin where username=?", [req.body.username],(err,rows) =>{
         if(err){
             return res.json({"Result":false,"Msg":"Bad request."});
         }
-        if(rows.length>0){
-            const idu = rows[0]["idadmin"];
-            const token = jwt.signToken(idu);
-            return res.json({"Result":true,token});
-        }else{
+        if(rows.length===0){
             return res.json({"Result":false,"Msg":"Invalid Username/Password."});
         }
-        //res.send(rows);
+        bcrypt.compare(req.body.password,rows[0]["password"],(err,matched) =>{
+            if(err){
+                return res.json({"Result":false,"Msg":"Bad request."});
+            }
+            if(!matched){
+                return res.json({"Result":false,"Msg":"Invalid Username/Password."});
+            }
+            const token = jwt.signToken(rows[0]["idadmin"]);
+            return res.json({"Result":true,token});
+        });
     });
 });
 
@@ -65,16 +71,21 @@ app.delete('/api/deleteNews',jwt.verifyToken,(req,res)=>{
 });
 
 app.put('/api/changePassword',jwt.verifyToken,(req,res)=>{
-    db.query("update admin set password=? where idadmin=?",[req.body.password,req.decoded.idu],(err,rows) =>{
+    bcrypt.hash(req.body.password,10,(err,hash) =>{
         if(err){
-            res.json({"Result":false,"Msg":"Error occured, please check with administrator."});
-        }else{
-            if(rows.affectedRows>0){
-                res.json({"Result":true,"Msg":"Password updated successfully."});
-            }else{
-                res.json({"Result":false,"Msg":"User not found."});
-            }
+            return res.json({"Result":false,"Msg":"Bad request."});
         }
+        db.query("update admin set password=? where idadmin=?",[hash,req.decoded.idu],(err,rows) =>{
+            if(err){
+                res.json({"Result":false,"Msg":"Error occured, please check with administrator."});
+            }else{
+                if(rows.affectedRows>0){
+                    res.json({"Result":true,"Msg":"Password updated successfully."});
+                }else{
+                    res.json({"Result":false,"Msg":"User not found."});
+                }
+            }
+        });
     });
 });
 

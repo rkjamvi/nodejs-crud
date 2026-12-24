@@ -1,7 +1,13 @@
 const jwt = require('jsonwebtoken');
+require('dotenv').config();
+
+const secret = process.env.JWT_SECRET;
+if(!secret || secret === 'Your_JWT_Secret'){
+    throw new Error('Set JWT_SECRET in .env to a long random value.');
+}
 
 const signToken = (idu) => {
-    return jwt.sign({idu},"jwtSecretKey",{expiresIn:300});
+    return jwt.sign({idu},secret,{expiresIn:300});
 }
 
 const verifyToken = (req,res,next) => {
@@ -9,7 +15,7 @@ const verifyToken = (req,res,next) => {
     if(!token){
         return res.json({"Result":"Token is missing."});
     }else{
-        jwt.verify(token,"jwtSecretKey",(err,decoded) => {
+        jwt.verify(token,secret,(err,decoded) => {
             if(err){
                 res.json({"Result":err});
             }else{
